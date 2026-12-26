@@ -1,0 +1,54 @@
+name: shinku
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: shinku-postgres
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    volumes:
+      - shinku-postgres-data:/var/lib/postgresql/data
+
+    networks:
+      - shinku-network
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shinku_admin -d shinku_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  floci:
+    image: floci/floci:latest
+    container_name: shinku-floci
+    restart: unless-stopped
+
+    environment:
+      FLOCI_STORAGE_MODE: persistent
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+
+    ports:
+      - "127.0.0.1:4566:4566"
+
+    volumes:
+      - shinku-floci-data:/app/data
+
+    networks:
+      - shinku-network
+
+networks:
+  shinku-network:
+    external: true
+
+volumes:
+  shinku-postgres-data:
+    external: true
+
+  shinku-floci-data:
+    external: true

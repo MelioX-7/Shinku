@@ -1,0 +1,5 @@
+Project: Shinku
+Environment: Development
+Database: PostgreSQL 16
+Cloud Provider: Floci
+Network: shinku-network
