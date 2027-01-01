@@ -150,3 +150,53 @@ def allocate_slots(db: Session):
     except Exception:
         db.rollback()
         raise
+
+def release_slot(db: Session, sandbox_id: int):
+    try:
+        slot = db.scalar(
+            select(ExecutionSlot)
+            .where(ExecutionSlot.sandbox_id == sandbox_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+        if slot is None:
+            db.rollback()
+            return None
+
+        instance = db.scalar(
+            select(SandboxInstance)
+            .where(SandboxInstance.id == sandbox_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+        if instance is None:
+            raise ValueError("Sandbox not found")
+
+        allowed_states = {
+            SandboxState.ARCHIVED,
+            SandboxState.DESTROYED
+        }
+
+        if instance.state not in allowed_states:
+            raise ValueError(
+                "Sandbox cleanup must complete before slot release"
+            )
+
+        slot_id = slot.id
+
+        slot.sandbox_id = None
+        slot.allocated_at = None
+
+        db.commit()
+
+        return {
+            "message": "Execution slot released",
+            "slot_id": slot_id,
+            "sandbox_id": sandbox_id
+        }
+
+    except Exception:
+        db.rollback()
+        raise
