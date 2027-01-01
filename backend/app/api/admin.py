@@ -12,6 +12,13 @@ from app.core.security import (
 from app.models.user import User, UserRole
 from app.schemas.user import UserCreate
 
+from app.models.sandbox_request import SandboxRequest, RequestStatus
+from app.models.requested_resource import RequestedResource
+from app.models.resource import Resource
+
+from app.schemas.sandbox_review import SandboxApproval, SandboxRejection
+from app.services.sandbox_review_service import review_sandbox_request
+
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
 
@@ -101,3 +108,108 @@ def reset_developer_password(
         "temporary_password": temporary_password,
         "must_change_password": True
     }
+
+@router.get("/sandbox-requests/pending")
+def get_pending_requests(
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    requests = db.execute(
+        select(SandboxRequest, User.username)
+        .join(User, SandboxRequest.user_id == User.id)
+        .where(SandboxRequest.status == RequestStatus.PENDING)
+        .order_by(SandboxRequest.created_at.asc())
+    ).all()
+
+    result = []
+
+    for request, username in requests:
+
+        resources = db.scalars(
+            select(Resource.name)
+            .join(
+                RequestedResource,
+                Resource.id == RequestedResource.resource_id
+            )
+            .where(RequestedResource.request_id == request.id)
+            .order_by(Resource.id)
+        ).all()
+
+        result.append({
+            "request_id": request.id,
+            "developer": username,
+            "sandbox_name": request.name,
+            "resources": list(resources),
+            "cpu_cores": request.cpu_cores,
+            "ram_mb": request.ram_mb,
+            "storage_gb": request.storage_gb,
+            "ttl_minutes": request.ttl_minutes,
+            "reason": request.reason,
+            "status": request.status,
+            "created_at": request.created_at
+        })
+
+    return result
+
+@router.post("/sandbox-requests/{request_id}/approve")
+def approve_sandbox(
+    request_id: int,
+    data: SandboxApproval,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    try:
+        request = review_sandbox_request(
+            db=db,
+            request_id=request_id,
+            admin_id=admin.id,
+            approved=True,
+            remarks=data.remarks
+        )
+
+        return {
+            "message": "Sandbox request approved",
+            "request_id": request.id,
+            "status": request.status,
+            "reviewed_by": request.reviewed_by,
+            "reviewed_at": request.reviewed_at,
+            "remarks": request.admin_remarks
+        }
+
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+
+
+@router.post("/sandbox-requests/{request_id}/reject")
+def reject_sandbox(
+    request_id: int,
+    data: SandboxRejection,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin)
+):
+    try:
+        request = review_sandbox_request(
+            db=db,
+            request_id=request_id,
+            admin_id=admin.id,
+            approved=False,
+            remarks=data.remarks
+        )
+
+        return {
+            "message": "Sandbox request rejected",
+            "request_id": request.id,
+            "status": request.status,
+            "reviewed_by": request.reviewed_by,
+            "reviewed_at": request.reviewed_at,
+            "remarks": request.admin_remarks
+        }
+
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error))

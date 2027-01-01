@@ -5,6 +5,16 @@ from alembic import context
 from app.core.database import Base, engine
 from app.models.user import User
 
+from app.models.resource import Resource
+from app.models.template import SandboxTemplate
+from app.models.template_resource import TemplateResource
+from app.models.quota import QuotaPolicy
+from app.models.sandbox_request import SandboxRequest
+from app.models.requested_resource import RequestedResource
+
+from app.models.sandbox_instance import SandboxInstance
+from app.models.execution_slot import ExecutionSlot
+
 config = context.config
 
 if config.config_file_name is not None:
